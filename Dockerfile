@@ -4,9 +4,11 @@ WORKDIR /app
 
 COPY requirements.txt .
 
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY api.py database.py investigator.py llm.py service.py ./
+COPY api.py database.py investigator.py llm.py service.py embeddings.py ./
 
 EXPOSE 8000
 

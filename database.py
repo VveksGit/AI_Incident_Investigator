@@ -4,6 +4,7 @@ import time
 
 import psycopg
 from dotenv import load_dotenv
+from pgvector.psycopg import register_vector
 from psycopg.types.json import Jsonb
 
 load_dotenv()
@@ -239,6 +240,93 @@ def get_investigation_by_incident_id(incident_id):
             "missing_information": row[5],
             "created_at": row[6],
         }
+
+    finally:
+        connection.close()
+
+
+def save_incident_embedding(
+    incident_id: int,
+    embedding: list[float],
+    model_name: str,
+    connection=None,
+):
+    own_connection = connection is None
+
+    if own_connection:
+        connection = get_connection()
+
+    try:
+        register_vector(connection)
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO incident_embeddings (
+                    incident_id,
+                    embedding,
+                    model_name
+                )
+                VALUES (%s, %s, %s)
+                ON CONFLICT (incident_id)
+                DO UPDATE SET
+                    embedding = EXCLUDED.embedding,
+                    model_name = EXCLUDED.model_name,
+                    created_at = CURRENT_TIMESTAMP;
+                """,
+                (incident_id, embedding, model_name),
+            )
+
+        if own_connection:
+            connection.commit()
+
+    except Exception:
+        if own_connection:
+            connection.rollback()
+        raise
+
+    finally:
+        if own_connection:
+            connection.close()
+
+
+def search_similar_incidents(
+    embedding: list[float],
+    limit: int = 5,
+):
+    connection = get_connection()
+
+    try:
+        register_vector(connection)
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    ie.incident_id,
+                    i.service,
+                    i.description,
+                    ie.embedding <=> %s::vector AS cosine_distance
+                FROM incident_embeddings AS ie
+                JOIN incidents AS i
+                    ON i.id = ie.incident_id
+                ORDER BY ie.embedding <=> %s::vector
+                LIMIT %s;
+                """,
+                (embedding, embedding, limit),
+            )
+
+            rows = cursor.fetchall()
+
+        return [
+            {
+                "incident_id": row[0],
+                "service": row[1],
+                "description": row[2],
+                "cosine_distance": float(row[3]),
+            }
+            for row in rows
+        ]
 
     finally:
         connection.close()

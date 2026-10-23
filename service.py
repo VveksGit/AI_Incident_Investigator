@@ -1,6 +1,12 @@
 import logging
 
-from database import get_connection, save_incident, save_investigation
+from database import (
+    get_connection,
+    save_incident,
+    save_incident_embedding,
+    save_investigation,
+)
+from embeddings import MODEL_NAME, build_incident_text, generate_embedding
 from investigator import investigate_incident
 
 # Important note from transaction part whoever owns the connection manages commit and rollback. WHOEVER OWNS IT IN THIS CASE IT'S SERVICE.PY'S FUNCTION.
@@ -28,6 +34,25 @@ def investigate_and_store_incident(incident):
         raise
     finally:
         connection.close()
+
+        # Generate and store the embedding separately.
+    try:
+        incident_text = build_incident_text(incident)
+        embedding = generate_embedding(incident_text)
+
+        save_incident_embedding(
+            incident_id,
+            embedding,
+            MODEL_NAME,
+        )
+
+        logger.info("Embedding saved for incident %s", incident_id)
+
+    except Exception:
+        logger.exception(
+            "Failed to save embedding for incident %s",
+            incident_id,
+        )
 
     return {
         "incident_id": incident_id,

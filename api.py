@@ -10,7 +10,9 @@ from database import (
     get_incident_by_id,
     get_incidents,
     get_investigation_by_incident_id,
+    search_similar_incidents,
 )
+from embeddings import generate_embedding
 from service import investigate_and_store_incident
 
 logger = logging.getLogger(__name__)
@@ -57,6 +59,11 @@ class StoredInvestigationResponse(BaseModel):
     hypotheses: list[HypothesisResponse]
     missing_information: list[str]
     created_at: datetime
+
+
+class IncidentSearchRequest(BaseModel):
+    query: str
+    limit: int = 5
 
 
 @app.get("/")
@@ -128,4 +135,47 @@ def get_investigation_endpoint(incident_id: int):
         logger.exception("Database error while retrieving data")
         raise HTTPException(
             status_code=503, detail="Database service is temporarily unavailable."
+        )
+
+
+@app.post("/incidents/search")
+def search_incidents(request: IncidentSearchRequest):
+    query = request.query.strip()
+
+    if not query:
+        raise HTTPException(
+            status_code=422,
+            detail="Search query cannot be empty.",
+        )
+
+    if not 1 <= request.limit <= 20:
+        raise HTTPException(
+            status_code=422,
+            detail="Limit must be between 1 and 20.",
+        )
+
+    try:
+        embedding = generate_embedding(query)
+        results = search_similar_incidents(
+            embedding,
+            limit=request.limit,
+        )
+
+        return {
+            "query": query,
+            "results": results,
+        }
+
+    except psycopg.Error:
+        logger.exception("Database error during incident search")
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable.",
+        )
+
+    except Exception:
+        logger.exception("Unexpected error during incident search")
+        raise HTTPException(
+            status_code=500,
+            detail="Incident search failed.",
         )
