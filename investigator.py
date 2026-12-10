@@ -26,7 +26,15 @@ def normalize_incident(incident):
     return normalized
 
 
-def build_prompt(incident):
+def build_prompt(incident, historical_incidents=None):
+    historical_context = "No relevant historical incidents were retrieved."
+
+    if historical_incidents:
+        historical_context = json.dumps(
+            historical_incidents,
+            indent=2,
+        )
+
     prompt = f"""
       You are an incident investigation assistant.
 
@@ -47,6 +55,13 @@ def build_prompt(incident):
       Deployment:
       Version: {incident["deployment"]["version"]}
       Deployed at: {incident["deployment"]["deployed_at"]}
+      Historical incidents retrieved from the database: {historical_context}
+
+      Rules for historical context:
+      - Historical incidents are context only, not proof of the cause of the current incident.
+      - Do not present logs or evidence from historical incidents as evidence observed in the current incident.
+      - Use historical incidents to inform possible hypotheses, but base current-incident evidence on the current incident's own data.
+      - If no historical incidents were retrieved, analyze the current incident using only its provided data.
 
       Return ONLY valid JSON.
 
@@ -121,14 +136,17 @@ def validate_investigation(investigation):
     return True
 
 
-def investigate_incident(incident):
+def investigate_incident(incident, historical_incidents=None):
 
     if not validate_incident(incident):
         logger.warning("Invalid incident data received")
         raise ValueError("Invalid incident data received")
 
     normalized_incident = normalize_incident(incident)
-    prompt = build_prompt(normalized_incident)
+    prompt = build_prompt(
+        normalized_incident,
+        historical_incidents=historical_incidents,
+    )
 
     result = call_llm(prompt)
     content = result["choices"][0]["message"]["content"]

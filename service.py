@@ -5,6 +5,7 @@ from database import (
     save_incident,
     save_incident_embedding,
     save_investigation,
+    search_similar_incidents,
 )
 from embeddings import MODEL_NAME, build_incident_text, generate_embedding
 from investigator import investigate_incident
@@ -14,13 +15,24 @@ logger = logging.getLogger(__name__)
 
 
 def investigate_and_store_incident(incident):
+    incident_text = build_incident_text(incident)
+    embedding = generate_embedding(incident_text)
+
+    historical_incidents = search_similar_incidents(
+        embedding,
+        limit=5,
+    )
+
     connection = get_connection()
 
     try:
         incident_id = save_incident(incident, connection)
         logger.info("Incident saved with ID %s", incident_id)
 
-        investigation = investigate_incident(incident)
+        investigation = investigate_incident(
+            incident,
+            historical_incidents=historical_incidents,
+        )
 
         investigation_id = save_investigation(investigation, incident_id, connection)
         logger.info(
@@ -37,9 +49,6 @@ def investigate_and_store_incident(incident):
 
         # Generate and store the embedding separately.
     try:
-        incident_text = build_incident_text(incident)
-        embedding = generate_embedding(incident_text)
-
         save_incident_embedding(
             incident_id,
             embedding,
@@ -57,5 +66,6 @@ def investigate_and_store_incident(incident):
     return {
         "incident_id": incident_id,
         "investigation_id": investigation_id,
-        **investigation,  # type: ignore
+        **investigation,
+        "retrieved_incidents": historical_incidents,
     }

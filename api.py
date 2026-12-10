@@ -34,6 +34,13 @@ class HypothesisResponse(BaseModel):
     confidence: Literal["low", "medium", "high"]
 
 
+class RetrievedIncidentResponse(BaseModel):
+    incident_id: int
+    service: str
+    description: str
+    cosine_distance: float
+
+
 class InvestigationResponse(BaseModel):
     incident_id: int
     investigation_id: int
@@ -41,6 +48,7 @@ class InvestigationResponse(BaseModel):
     summary: str
     hypotheses: list[HypothesisResponse]
     missing_information: list[str]
+    retrieved_incidents: list[RetrievedIncidentResponse]
 
 
 class IncidentResponse(BaseModel):
