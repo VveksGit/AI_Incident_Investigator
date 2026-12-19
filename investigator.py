@@ -1,7 +1,8 @@
 import json
 import logging
 
-from llm import call_llm
+from llm import run_tool_workflow
+from tools import SEARCH_HISTORICAL_INCIDENTS_TOOL
 
 logger = logging.getLogger(__name__)
 
@@ -148,8 +149,11 @@ def investigate_incident(incident, historical_incidents=None):
         historical_incidents=historical_incidents,
     )
 
-    result = call_llm(prompt)
-    content = result["choices"][0]["message"]["content"]
+    result = run_tool_workflow(
+        prompt,
+        tools=[SEARCH_HISTORICAL_INCIDENTS_TOOL],
+    )
+    content = result["content"]
     investigation = json.loads(content)
 
     if not validate_investigation(investigation):
