@@ -5,23 +5,16 @@ from database import (
     save_incident,
     save_incident_embedding,
     save_investigation,
-    search_similar_incidents,
 )
-from embeddings import MODEL_NAME, build_incident_text, generate_embedding
-from investigator import investigate_incident
+from embeddings import MODEL_NAME
+from workflow import run_investigation_workflow
 
 # Important note from transaction part whoever owns the connection manages commit and rollback. WHOEVER OWNS IT IN THIS CASE IT'S SERVICE.PY'S FUNCTION.
 logger = logging.getLogger(__name__)
 
 
 def investigate_and_store_incident(incident):
-    incident_text = build_incident_text(incident)
-    embedding = generate_embedding(incident_text)
-
-    historical_incidents = search_similar_incidents(
-        embedding,
-        limit=5,
-    )
+    state = run_investigation_workflow(incident)
 
     connection = get_connection()
 
@@ -29,29 +22,31 @@ def investigate_and_store_incident(incident):
         incident_id = save_incident(incident, connection)
         logger.info("Incident saved with ID %s", incident_id)
 
-        investigation = investigate_incident(
-            incident,
-            historical_incidents=historical_incidents,
+        investigation_id = save_investigation(
+            state.investigation,
+            incident_id,
+            connection,
         )
 
-        investigation_id = save_investigation(investigation, incident_id, connection)
         logger.info(
             "Investigation saved with ID %s for incident %s",
             investigation_id,
             incident_id,
         )
+
         connection.commit()
+
     except Exception:
         connection.rollback()
         raise
+
     finally:
         connection.close()
 
-        # Generate and store the embedding separately.
     try:
         save_incident_embedding(
             incident_id,
-            embedding,
+            state.embedding,
             MODEL_NAME,
         )
 
@@ -66,6 +61,6 @@ def investigate_and_store_incident(incident):
     return {
         "incident_id": incident_id,
         "investigation_id": investigation_id,
-        **investigation,
-        "retrieved_incidents": historical_incidents,
+        **state.investigation,
+        "retrieved_incidents": state.historical_incidents,
     }

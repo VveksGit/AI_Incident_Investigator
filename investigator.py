@@ -138,14 +138,8 @@ def validate_investigation(investigation):
 
 
 def investigate_incident(incident, historical_incidents=None):
-
-    if not validate_incident(incident):
-        logger.warning("Invalid incident data received")
-        raise ValueError("Invalid incident data received")
-
-    normalized_incident = normalize_incident(incident)
     prompt = build_prompt(
-        normalized_incident,
+        incident,
         historical_incidents=historical_incidents,
     )
 
